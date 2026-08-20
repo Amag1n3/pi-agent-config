@@ -29,7 +29,12 @@ export interface Policy {
 
 export const DEFAULT_POLICY: Policy = {
   bashAllow: ["ls", "find", "fd", "go build", "go test", "go vet", "gofmt", "git status", "git diff", "git log"],
-  bashNever: ["npm", "npx", "yarn", "sudo", "rm", "unlink", "trash", "osascript", "git push", "git commit"],
+  bashNever: [
+    "npm", "npx", "yarn", "sudo", "rm", "unlink", "trash", "osascript", "git push", "git commit",
+    // Interpreters subsume every other rule: one -c argument is read, write, delete and network.
+    // Blocking the verbs a tool covers is pointless while `python3 -c` is a click away.
+    "python", "python3", "node", "deno", "bun", "ruby", "perl", "php", "sh", "bash", "zsh", "eval",
+  ],
   // What makes `find`/`fd` safe to allow: strip execution and write-to-file and they only print paths.
   // Keyed, not flat: `-x`/`-X` are harmless on `ls` and `go build`, which are allowed.
   bashArgNever: {
@@ -190,7 +195,10 @@ type Rule = { key: keyof Policy; value: string | true; label: string };
  */
 export function deriveRule(toolName: string, input: any, cwd: string): Rule | undefined {
   if (toolName === "bash") {
-    const parts = String(input?.command ?? "").trim().split(/\s+/);
+    const c = String(input?.command ?? "").trim();
+    // `ls x; python3 -c "..."` must never be offered as "always allow (ls)".
+    if (CHAIN.test(c)) return undefined;
+    const parts = c.split(/\s+/);
     if (!parts[0]) return undefined;
     const value = parts[0] === "git" && parts[1] ? `git ${parts[1]}` : parts[0];
     return { key: "bashAllow", value, label: value };
@@ -255,7 +263,7 @@ function blockReason(toolName: string, input: any, policy: Policy): string {
 }
 
 /** Tool surface this policy was written against (pi 0.84.2). */
-const KNOWN_TOOLS = ["bash", "read", "edit", "write", "grep", "find", "ls"];
+const KNOWN_TOOLS = ["bash", "read", "edit", "write", "grep", "find", "ls", "web_search", "source_check", "fetch_content", "get_search_content"];
 
 export default function (pi: ExtensionAPI) {
   // Unknown tools already fail closed, but silent drift is how a guard rots. Say it out loud.
@@ -276,12 +284,14 @@ export default function (pi: ExtensionAPI) {
 
     // Derived before the dialog so the option can name the rule it would write:
     // "Always allow" on `cat .env` silently persists a bare `cat` otherwise.
+    // Only offer "Always allow" when there is a rule to write. Otherwise the option
+    // silently behaves as "Allow once", which reads as a grant that never happened.
     const rule = deriveRule(event.toolName, event.input, ctx.cwd);
-    const always = rule ? `Always allow (${rule.label})` : "Always allow";
+    const always = rule ? `Always allow (${rule.label})` : undefined;
 
     const choice = await ctx.ui.select(
       `Permissions — ${event.toolName}: ${summarise(event.input)}`,
-      ["Allow once", always, "Deny"],
+      always ? ["Allow once", always, "Deny"] : ["Allow once", "Deny"],
     );
     if (choice === "Allow once") return;
     // An explicit Deny hands the turn back rather than letting the model keep going:
