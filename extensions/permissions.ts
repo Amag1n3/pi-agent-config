@@ -14,6 +14,9 @@ export interface Policy {
   bashArgNever: Record<string, string[]>;
   /** Bash verbs a first-class tool already covers -- blocked, with a pointer to the tool. */
   bashUseTool: string[];
+  /** Tools that run with no dialog. Only reaches tools with no other handling:
+   *  listing "bash" or "read" here does nothing, they are decided earlier. */
+  toolAllow: string[];
   /** Roots outside cwd that file tools may read and write freely. */
   pathAllow: string[];
   /** Roots outside cwd that may be read freely but never written without asking. */
@@ -35,6 +38,8 @@ export const DEFAULT_POLICY: Policy = {
   },
   // Verbs that print file contents. The read tool does this and is path-checked; bash is not.
   bashUseTool: ["cat", "head", "tail", "less", "more", "sed", "awk", "cut", "nl", "od", "xxd", "strings"],
+  // Empty by default: every unrecognised tool asks until it earns a place here.
+  toolAllow: [],
   pathAllow: ["~/Desktop/Amogh", "~/.config/opencode"],
   // Readable so pi can see its own instructions and where things live. Writing it
   // still asks: it is the file that defines the rules, and pi shows the content
@@ -107,7 +112,7 @@ export function loadPolicy(path: string = POLICY_PATH): Policy {
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     const out = { ...DEFAULT_POLICY };
-    for (const key of ["bashAllow", "bashNever", "pathAllow", "pathNever", "pathReadAllow", "bashUseTool"] as const) {
+    for (const key of ["bashAllow", "bashNever", "pathAllow", "pathNever", "pathReadAllow", "bashUseTool", "toolAllow"] as const) {
       if (isStrings(raw[key])) out[key] = raw[key] as string[];
     }
     if (isStringMap(raw.bashArgNever)) out.bashArgNever = raw.bashArgNever as Record<string, string[]>;
@@ -141,7 +146,8 @@ export function decide(toolName: string, input: any, cwd: string, policy: Policy
     return policy.bashAllow.some((q) => c === q || c.startsWith(q + " ")) ? "allow" : "confirm";
   }
 
-  if (!PATH_TOOLS.includes(toolName)) return "confirm";
+  // Tools with no path semantics -- MCP, web_search, task. Deny-by-default unless listed.
+  if (!PATH_TOOLS.includes(toolName)) return policy.toolAllow.includes(toolName) ? "allow" : "confirm";
 
   // A search pattern can walk out of cwd even when `path` is absent.
   for (const key of ["pattern", "glob"]) {
@@ -189,6 +195,9 @@ export function deriveRule(toolName: string, input: any, cwd: string): Rule | un
     const value = parts[0] === "git" && parts[1] ? `git ${parts[1]}` : parts[0];
     return { key: "bashAllow", value, label: value };
   }
+  // Nothing path-shaped to generalise: persist the tool name itself.
+  if (!PATH_TOOLS.includes(toolName)) return { key: "toolAllow", value: toolName, label: toolName };
+
   const p = input?.path;
   if (p == null || p === "") return undefined;
   const abs = realish(resolve(cwd, String(p)));
@@ -198,8 +207,8 @@ export function deriveRule(toolName: string, input: any, cwd: string): Rule | un
   // Bash rules must generalise (`rg foo bar` -> `rg`) or they never fire twice;
   // path rules do not -- approving one file and getting that file back is useful.
   return MUTATING.includes(toolName)
-    ? { key: "pathAllow", value: abs, label: `writes to ${abs}` }
-    : { key: "pathReadAllow", value: abs, label: `reads of ${abs}` };
+    ? { key: "pathAllow", value: abs, label: `writes to ${shortPath(abs)}` }
+    : { key: "pathReadAllow", value: abs, label: `reads of ${shortPath(abs)}` };
 }
 
 /** Read the file back before writing so a concurrent edit is not clobbered. */
@@ -218,6 +227,15 @@ export function persist(rule: Rule, path: string = POLICY_PATH): void {
     current[rule.key] = list;
   }
   writeFileSync(path, JSON.stringify(current, null, 2) + "\n");
+}
+
+/** Shorten a path for a dialog label. The rule still persists in full. */
+function shortPath(abs: string): string {
+  const h = homedir();
+  const s = abs.startsWith(h + sep) ? "~" + abs.slice(h.length) : abs;
+  if (s.length <= 52) return s;
+  const parts = s.split(sep);
+  return parts.length > 3 ? `…${sep}${parts.slice(-3).join(sep)}` : s;
 }
 
 const summarise = (input: any) => {

@@ -94,6 +94,18 @@ assert.equal(tool("read", ".env.example"), "allow");
 assert.equal(tool("read", ".envrc"), "allow");
 assert.equal(tool("read", ".env", { ...P, allowEnvReads: true }), "allow");
 
+// --- toolAllow: tools with no path semantics can be granted by name
+const web = { queries: ["x"] };
+assert.equal(decide("web_search", web, cwd, P), "confirm");
+assert.equal(decide("web_search", web, cwd, { ...P, toolAllow: ["web_search"] }), "allow");
+assert.equal(decide("web_fetch", web, cwd, { ...P, toolAllow: ["web_search"] }), "confirm");
+// "Always allow" on such a tool now has something to persist
+assert.equal(deriveRule("web_search", web, cwd)?.key, "toolAllow");
+assert.equal(deriveRule("web_search", web, cwd)?.value, "web_search");
+// listing bash or a path tool there does nothing -- they are decided earlier
+assert.equal(decide("bash", { command: "rm -rf x" }, cwd, { ...P, toolAllow: ["bash"] }), "block");
+assert.equal(decide("read", { path: join(homedir(), ".ssh/id_rsa") }, cwd, { ...P, toolAllow: ["read"] }), "confirm");
+
 // --- deny-by-default: unknown tools ask, never silently allow
 assert.equal(tool("webfetch"), "confirm");
 assert.equal(decide("some_mcp_tool", { foo: 1 }, cwd, P), "confirm");
