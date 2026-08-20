@@ -1,0 +1,68 @@
+{
+  "bashAllow": [
+    "ls",
+    "fd",
+    "find",
+    "go build",
+    "go test",
+    "go vet",
+    "gofmt",
+    "git status",
+    "git diff",
+    "git log"
+  ],
+  "bashNever": [
+    "npm",
+    "npx",
+    "yarn",
+    "sudo",
+    "rm",
+    "unlink",
+    "trash",
+    "osascript",
+    "git push",
+    "git commit"
+  ],
+  "pathAllow": [
+    "~/Desktop/Amogh",
+    "~/.config/opencode"
+  ],
+  "pathNever": [
+    "~/.pi/agent/extensions/permissions.ts",
+    "~/.pi/agent/permissions.json"
+  ],
+  "allowEnvReads": false,
+  "bashArgNever": {
+    "*": [
+      "-exec",
+      "-execdir",
+      "-ok",
+      "-okdir",
+      "-delete",
+      "--exec",
+      "-fprintf",
+      "-fprint",
+      "-fprint0",
+      "-fls"
+    ],
+    "fd": [
+      "-x",
+      "-X",
+      "--exec-batch"
+    ]
+  },
+  "bashUseTool": [
+    "cat",
+    "head",
+    "tail",
+    "less",
+    "more",
+    "sed",
+    "awk",
+    "cut",
+    "nl",
+    "od",
+    "xxd",
+    "strings"
+  ]
+}

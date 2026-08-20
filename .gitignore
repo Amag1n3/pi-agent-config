@@ -1,0 +1,8 @@
+# Never. ~/.pi/agent/auth.json holds live API keys; nothing credential-shaped
+# belongs in this repo. Listed defensively in case anyone copies the whole dir.
+auth.json
+models-store.json
+sessions/
+bin/
+git/
+settings.json
