@@ -254,7 +254,10 @@ export default function (pi: ExtensionAPI) {
       ["Allow once", always, "Deny"],
     );
     if (choice === "Allow once") return;
-    if (choice !== always) return blocked;
+    // An explicit Deny hands the turn back rather than letting the model keep going:
+    // you almost always want to redirect it immediately. Automatic blocks deliberately
+    // do NOT terminate, so the model can act on the reason and reach for the right tool.
+    if (choice !== always) return { ...blocked, terminate: true };
     if (!rule) return; // nothing general enough to persist; allow this once
     persist(rule);
     ctx.ui.notify(`permissions: always allowing ${rule.label}`, "info");
