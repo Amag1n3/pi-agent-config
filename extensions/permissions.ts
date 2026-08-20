@@ -193,12 +193,13 @@ export function deriveRule(toolName: string, input: any, cwd: string): Rule | un
   if (p == null || p === "") return undefined;
   const abs = realish(resolve(cwd, String(p)));
   if (isEnv(abs)) return { key: "allowEnvReads", value: true, label: ".env reads" };
-  const dir = dirname(abs);
-  // Approving a read must not hand out write. Without this split, one approved
-  // `read` silently granted read+write to the whole containing directory.
+  // The exact file, never its directory. Generalising to dirname is unbounded
+  // upward: `~/.zshrc` would grant the whole home directory, `~/.ssh` included.
+  // Bash rules must generalise (`rg foo bar` -> `rg`) or they never fire twice;
+  // path rules do not -- approving one file and getting that file back is useful.
   return MUTATING.includes(toolName)
-    ? { key: "pathAllow", value: dir, label: `writes under ${dir}` }
-    : { key: "pathReadAllow", value: dir, label: `reads under ${dir}` };
+    ? { key: "pathAllow", value: abs, label: `writes to ${abs}` }
+    : { key: "pathReadAllow", value: abs, label: `reads of ${abs}` };
 }
 
 /** Read the file back before writing so a concurrent edit is not clobbered. */

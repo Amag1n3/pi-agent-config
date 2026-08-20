@@ -1,6 +1,6 @@
 // Run: pnpm dlx jiti ~/.pi/agent/permissions.test.ts
 import assert from "node:assert";
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_POLICY, decide, deriveRule, loadPolicy, persist, type Policy } from "./extensions/permissions.ts";
@@ -8,6 +8,7 @@ import { DEFAULT_POLICY, decide, deriveRule, loadPolicy, persist, type Policy } 
 const cwd = mkdtempSync(join(tmpdir(), "perm-"));
 writeFileSync(join(cwd, "main.go"), "package main\n");
 mkdirSync(join(cwd, ".git"), { recursive: true });
+mkdirSync(join(cwd, "sub"), { recursive: true });
 symlinkSync(homedir(), join(cwd, "escape"));
 
 const P = DEFAULT_POLICY;
@@ -126,7 +127,10 @@ assert.equal(deriveRule("read", { path: "sub/file.go" }, cwd)?.key, "pathReadAll
 assert.equal(deriveRule("grep", { path: "sub/file.go" }, cwd)?.key, "pathReadAllow");
 assert.equal(deriveRule("write", { path: "sub/file.go" }, cwd)?.key, "pathAllow");
 assert.equal(deriveRule("edit", { path: "sub/file.go" }, cwd)?.key, "pathAllow");
-assert.equal(deriveRule("read", { path: "sub/file.go" }, cwd)?.value, join(cwd, "sub"));
+// the exact file, never the directory -- dirname on a dotfile grants all of $HOME
+assert.equal(deriveRule("read", { path: "sub/file.go" }, cwd)?.value, join(realpathSync(cwd), "sub/file.go"));
+assert.equal(deriveRule("read", { path: join(homedir(), ".zshrc") }, cwd)?.value, join(homedir(), ".zshrc"));
+assert.notEqual(deriveRule("read", { path: join(homedir(), ".zshrc") }, cwd)?.value, homedir());
 
 // --- persistence round-trips and is honoured on the next load
 const store = join(cwd, "policy.json");
