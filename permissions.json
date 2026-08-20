@@ -64,5 +64,8 @@
     "od",
     "xxd",
     "strings"
+  ],
+  "pathReadAllow": [
+    "~/.pi/agent/AGENTS.md"
   ]
 }

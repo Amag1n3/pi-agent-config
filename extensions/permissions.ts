@@ -14,8 +14,10 @@ export interface Policy {
   bashArgNever: Record<string, string[]>;
   /** Bash verbs a first-class tool already covers -- blocked, with a pointer to the tool. */
   bashUseTool: string[];
-  /** Roots outside cwd that file tools may touch freely. */
+  /** Roots outside cwd that file tools may read and write freely. */
   pathAllow: string[];
+  /** Roots outside cwd that may be read freely but never written without asking. */
+  pathReadAllow: string[];
   /** Paths that may never be modified. Reading them still goes through containment. */
   pathNever: string[];
   /** Once true, .env reads stop prompting. */
@@ -34,6 +36,10 @@ export const DEFAULT_POLICY: Policy = {
   // Verbs that print file contents. The read tool does this and is path-checked; bash is not.
   bashUseTool: ["cat", "head", "tail", "less", "more", "sed", "awk", "cut", "nl", "od", "xxd", "strings"],
   pathAllow: ["~/Desktop/Amogh", "~/.config/opencode"],
+  // Readable so pi can see its own instructions and where things live. Writing it
+  // still asks: it is the file that defines the rules, and pi shows the content
+  // above the dialog, so the click is the diff review.
+  pathReadAllow: ["~/.pi/agent/AGENTS.md"],
   // The guard and its policy. Everything else under ~/.pi only asks, so pi can help write extensions.
   pathNever: ["~/.pi/agent/extensions/permissions.ts", "~/.pi/agent/permissions.json"],
   allowEnvReads: false,
@@ -101,7 +107,7 @@ export function loadPolicy(path: string = POLICY_PATH): Policy {
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     const out = { ...DEFAULT_POLICY };
-    for (const key of ["bashAllow", "bashNever", "pathAllow", "pathNever", "bashUseTool"] as const) {
+    for (const key of ["bashAllow", "bashNever", "pathAllow", "pathNever", "pathReadAllow", "bashUseTool"] as const) {
       if (isStrings(raw[key])) out[key] = raw[key] as string[];
     }
     if (isStringMap(raw.bashArgNever)) out.bashArgNever = raw.bashArgNever as Record<string, string[]>;
@@ -165,8 +171,9 @@ export function decide(toolName: string, input: any, cwd: string, policy: Policy
 
   // Roots must be resolved too: `abs` has been through realpath, and on macOS a
   // plain cwd like /var/... resolves to /private/var/..., which would never match.
-  const roots = [cwd, ...policy.pathAllow.map(expand)].map(realish);
-  return roots.some((r) => under(abs, r)) ? "allow" : "confirm";
+  const roots = [cwd, ...policy.pathAllow.map(expand)];
+  if (!MUTATING.includes(toolName)) roots.push(...policy.pathReadAllow.map(expand));
+  return roots.map(realish).some((r) => under(abs, r)) ? "allow" : "confirm";
 }
 
 type Rule = { key: keyof Policy; value: string | true; label: string };
@@ -180,14 +187,18 @@ export function deriveRule(toolName: string, input: any, cwd: string): Rule | un
     const parts = String(input?.command ?? "").trim().split(/\s+/);
     if (!parts[0]) return undefined;
     const value = parts[0] === "git" && parts[1] ? `git ${parts[1]}` : parts[0];
-    return { key: "bashAllow", value, label: `bash: ${value}` };
+    return { key: "bashAllow", value, label: value };
   }
   const p = input?.path;
   if (p == null || p === "") return undefined;
   const abs = realish(resolve(cwd, String(p)));
   if (isEnv(abs)) return { key: "allowEnvReads", value: true, label: ".env reads" };
   const dir = dirname(abs);
-  return { key: "pathAllow", value: dir, label: `path: ${dir}` };
+  // Approving a read must not hand out write. Without this split, one approved
+  // `read` silently granted read+write to the whole containing directory.
+  return MUTATING.includes(toolName)
+    ? { key: "pathAllow", value: dir, label: `writes under ${dir}` }
+    : { key: "pathReadAllow", value: dir, label: `reads under ${dir}` };
 }
 
 /** Read the file back before writing so a concurrent edit is not clobbered. */
@@ -247,7 +258,7 @@ export default function (pi: ExtensionAPI) {
     // Derived before the dialog so the option can name the rule it would write:
     // "Always allow" on `cat .env` silently persists a bare `cat` otherwise.
     const rule = deriveRule(event.toolName, event.input, ctx.cwd);
-    const always = rule ? `Always allow (${rule.value === true ? ".env reads" : rule.value})` : "Always allow";
+    const always = rule ? `Always allow (${rule.label})` : "Always allow";
 
     const choice = await ctx.ui.select(
       `Permissions — ${event.toolName}: ${summarise(event.input)}`,

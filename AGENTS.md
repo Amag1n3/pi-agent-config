@@ -62,6 +62,10 @@ The reader has ADHD. Shape every response to be actable, not just brief.
 
 - **Never `git commit` or `git push`.** Stage and draft a message if you like;
   the commit is mine to make. Never open or merge a PR.
+- Asked for "a commit command": give exactly one shell command doing the whole
+  flow — commit → push → open PR → merge → delete branch — merging with
+  `gh pr merge --auto --squash --delete-branch` so CI gates it. Don't push to
+  main afterwards; it landed via the PR.
 - **Never install.** No install, update, add, remove, or build-approval command
   for any package manager. State the exact command, why, and what it changes; I
   run it.
@@ -137,5 +141,9 @@ inside `.git/`. Reading `.env` files always asks.
 
 - The guard is a backstop, not the rule. Everything above still binds you. Don't
   probe for what the guard happens to permit.
-- A blocked call is not an obstacle to route around. Don't retry it through a
-  different tool. Say what you needed and why, and stop.
+- **A dialog is not a refusal.** A call waiting on approval has not failed — it is
+  waiting for me to click, and it does fire mid-turn. Wait for it.
+- **Never route around a stop** — not through another path, another tool, or me.
+  Writing a file somewhere allowed and asking me to move it is the same write,
+  laundered; so is handing me a one-liner you weren't allowed to run, or pointing
+  me at `!`. If you're stopped: say what you needed, and stop.

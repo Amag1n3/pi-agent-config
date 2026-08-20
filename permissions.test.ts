@@ -62,6 +62,14 @@ assert.equal(tool("read", join(homedir(), ".pi/agent/extensions/permissions.ts")
 assert.equal(tool("write", join(homedir(), ".pi/agent/extensions/hello.ts")), "confirm"); // pi can write extensions
 assert.equal(tool("read", join(homedir(), ".pi/agent/settings.json")), "confirm");
 
+// --- pathReadAllow: readable, but writing still asks
+assert.equal(tool("read", join(homedir(), ".pi/agent/AGENTS.md")), "allow");
+assert.equal(tool("grep", join(homedir(), ".pi/agent/AGENTS.md")), "allow");
+assert.equal(tool("edit", join(homedir(), ".pi/agent/AGENTS.md")), "confirm");
+assert.equal(tool("write", join(homedir(), ".pi/agent/AGENTS.md")), "confirm");
+// and it grants nothing to its siblings
+assert.equal(tool("read", join(homedir(), ".pi/agent/settings.json")), "confirm");
+
 // --- .git mutation would let allowlisted `git log` run core.pager
 assert.equal(tool("write", ".git/config"), "block");
 assert.equal(tool("read", ".git/config"), "allow");
@@ -113,7 +121,11 @@ assert.deepEqual(loadPolicy(partial).bashNever, DEFAULT_POLICY.bashNever); // wr
 assert.deepEqual(deriveRule("bash", { command: "rg foo bar" }, cwd)?.value, "rg");
 assert.deepEqual(deriveRule("bash", { command: "git blame x" }, cwd)?.value, "git blame");
 assert.deepEqual(deriveRule("read", { path: ".env" }, cwd)?.key, "allowEnvReads");
-assert.equal(deriveRule("read", { path: "sub/file.go" }, cwd)?.key, "pathAllow");
+// approving a READ must never grant write -- this was a real escalation bug
+assert.equal(deriveRule("read", { path: "sub/file.go" }, cwd)?.key, "pathReadAllow");
+assert.equal(deriveRule("grep", { path: "sub/file.go" }, cwd)?.key, "pathReadAllow");
+assert.equal(deriveRule("write", { path: "sub/file.go" }, cwd)?.key, "pathAllow");
+assert.equal(deriveRule("edit", { path: "sub/file.go" }, cwd)?.key, "pathAllow");
 assert.equal(deriveRule("read", { path: "sub/file.go" }, cwd)?.value, join(cwd, "sub"));
 
 // --- persistence round-trips and is honoured on the next load
