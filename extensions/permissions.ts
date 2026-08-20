@@ -56,7 +56,7 @@ export const DEFAULT_POLICY: Policy = {
 };
 
 // Pattern-shaped, so it cannot live in a token list. Not configurable by design.
-const EXTRA_NEVER = [/(curl|wget)[^|]*\|\s*(ba|z)?sh/i];
+const EXTRA_NEVER = [/(curl|wget)[^|]*\|\s*(sudo\s+)?(\S*\/)?(ba|z)?sh\b/i];
 
 // Which tool replaces a blocked verb. Anything not listed dumps file contents -> read.
 const TOOL_FOR: Record<string, string> = {
@@ -134,11 +134,19 @@ export type Verdict = "allow" | "confirm" | "block";
 export function decide(toolName: string, input: any, cwd: string, policy: Policy): Verdict {
   if (toolName === "bash") {
     const c = String(input?.command ?? "").trim();
-    if (policy.bashNever.some((t) => neverMatcher(t).test(c))) return "block";
-    if (EXTRA_NEVER.some((re) => re.test(c))) return "block";
-
     const tokens = c.split(/\s+/);
     const verb = firstVerb(c);
+
+    // `/usr/bin/python3` must match the token `python3`: `/` is neither `^` nor an
+    // operator, so neverMatcher misses every absolute-path spelling of a blocked verb.
+    // First token only -- stripping argument paths would block `ls /bin/sh`.
+    // ponytail: `env /bin/sh -c ...` still reaches a dialog; a wrapper list
+    // (env/nice/xargs/command/exec) is the upgrade if anything ever reaches for it
+    const normalised = [verb, ...tokens.slice(1)].join(" ");
+    if (policy.bashNever.some((t) => neverMatcher(t).test(c) || neverMatcher(t).test(normalised)))
+      return "block";
+    if (EXTRA_NEVER.some((re) => re.test(c))) return "block";
+
     const bannedArgs = [...(policy.bashArgNever["*"] ?? []), ...(policy.bashArgNever[verb] ?? [])];
     if (tokens.some((t) => bannedArgs.includes(t))) return "block";
 
