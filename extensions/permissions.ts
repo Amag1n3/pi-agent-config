@@ -72,6 +72,10 @@ const CHAIN = /[;&|`$(){}<>\n\r]/;
 
 const PATH_TOOLS = ["read", "edit", "write", "grep", "find", "ls"];
 const MUTATING = ["edit", "write"];
+// Loaded as code at startup, in-process, before any tool_call hook. Writes here
+// are allowed -- pi should be able to build its own extensions -- but they never
+// earn a standing rule. See deriveRule.
+const EXT_DIR = "~/.pi/agent/extensions";
 // Tools whose `path` is genuinely optional and defaults to cwd. For every other
 // path tool a missing path means pi changed the argument name -- ask, never allow.
 const OPTIONAL_PATH = ["grep", "find", "ls"];
@@ -218,6 +222,10 @@ export function deriveRule(toolName: string, input: any, cwd: string): Rule | un
   if (p == null || p === "") return undefined;
   const abs = realish(resolve(cwd, String(p)));
   if (isEnv(abs)) return { key: "allowEnvReads", value: true, label: ".env reads" };
+  // A path rule here would be standing permission to silently replace code pi
+  // executes at startup. One click on "Always allow" and the review gate is gone
+  // for that file forever. Undefined -> "Allow once" is the only grant on offer.
+  if (MUTATING.includes(toolName) && under(abs, realish(expand(EXT_DIR)))) return undefined;
   // The exact file, never its directory. Generalising to dirname is unbounded
   // upward: `~/.zshrc` would grant the whole home directory, `~/.ssh` included.
   // Bash rules must generalise (`rg foo bar` -> `rg`) or they never fire twice;

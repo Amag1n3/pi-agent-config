@@ -168,6 +168,15 @@ assert.equal(deriveRule("edit", { path: "sub/file.go" }, cwd)?.key, "pathAllow")
 assert.equal(deriveRule("read", { path: "sub/file.go" }, cwd)?.value, join(realpathSync(cwd), "sub/file.go"));
 assert.equal(deriveRule("read", { path: join(homedir(), ".zshrc") }, cwd)?.value, join(homedir(), ".zshrc"));
 assert.notEqual(deriveRule("read", { path: join(homedir(), ".zshrc") }, cwd)?.value, homedir());
+// extensions are code pi loads at startup: writes there ask every time and never
+// persist a rule, so one click cannot become standing permission to replace them
+const ext = join(homedir(), ".pi/agent/extensions/foo.ts");
+assert.equal(deriveRule("write", { path: ext }, cwd), undefined);
+assert.equal(deriveRule("edit", { path: ext }, cwd), undefined);
+// reads there are unaffected -- only mutation is held back
+assert.equal(deriveRule("read", { path: ext }, cwd)?.key, "pathReadAllow");
+// and the dialog still has to be reachable for that to matter
+assert.equal(tool("write", ext), "confirm");
 
 // --- persistence round-trips and is honoured on the next load
 const store = join(cwd, "policy.json");

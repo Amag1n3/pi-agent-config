@@ -45,6 +45,9 @@ The reader has ADHD. Shape every response to be actable, not just brief.
   done; if you skip it, say exactly what remains and why. "Will this pollute my
   env" means orphan files, not just repo files.
 - When I interrupt or redirect, discard the old plan and re-evaluate.
+- Package suggestions need proof of life: download/star counts, recent commits,
+  real users. Zero-adoption or undocumented packages are named only as
+  "exists, unvetted", never recommended.
 
 ## Writing code
 
@@ -136,8 +139,9 @@ and costs the whole turn.
 
 **Refused outright — no dialog, no override, do not attempt:** `npm`, `npx`,
 `yarn`, `sudo`, `rm`, `unlink`, `trash`, `osascript`, `git push`, `git commit`,
-piping a download into a shell, writing anywhere under `~/.pi`, and writing
-inside `.git/`. Reading `.env` files always asks.
+piping a download into a shell, writing inside `.git/`, and writing
+`~/.pi/agent/extensions/permissions.ts` or `~/.pi/agent/permissions.json`.
+Reading `.env` files always asks.
 
 - The guard is a backstop, not the rule. Everything above still binds you. Don't
   probe for what the guard happens to permit.
@@ -152,3 +156,8 @@ inside `.git/`. Reading `.env` files always asks.
   Writing a file somewhere allowed and asking me to move it is the same write,
   laundered; so is handing me a one-liner you weren't allowed to run, or pointing
   me at `!`. If you're stopped: say what you needed, and stop.
+- **Extension writes ask; they are not blocked.** Writing under
+  `~/.pi/agent/extensions/` stops on a dialog that shows me the file content. That
+  is a review gate, not a refusal. Write the file at its real path and wait for the
+  click. Never stage it in a temp directory and ask me to copy it — that is the
+  laundering the bullet above forbids.
